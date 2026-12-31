@@ -21,7 +21,7 @@ header .wrap, footer, nav, .brand, .cards strong, .btn, button, #actions { displ
 header .wrap, footer, .cards strong { justify-content: space-between }
 header .wrap { padding-block: 1rem }
 .brand, nav a, .cards a, .btn { text-decoration: none; color: inherit }
-.brand { font-size: 1.35rem; font-weight: 800; letter-spacing: -.045em; gap: .45rem }
+.brand img { display: block; width: clamp(158px, 40vw, 212px); max-width: 100%; height: auto }
 nav { font-size: .9rem; font-weight: 600; gap: .4rem }
 nav a { padding: .55rem .9rem; border-radius: .6rem }
 nav a:hover, nav a[aria-current], button:hover { color: var(--purple); background: #f3ebfc }
