@@ -1,0 +1,431 @@
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 479afa5..43d6448 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -40,6 +40,13 @@
+ 
+                 <category android:name="android.intent.category.LAUNCHER" />
+             </intent-filter>
++            <intent-filter android:autoVerify="true">
++                <action android:name="android.intent.action.VIEW" />
++                <category android:name="android.intent.category.DEFAULT" />
++                <category android:name="android.intent.category.BROWSABLE" />
++                <data android:scheme="https" android:host="cyberdemy-privacy.web.app" android:pathPrefix="/profil/" />
++                <data android:scheme="https" android:host="cyberdemy-privacy.web.app" android:pathPrefix="/forum/post/" />
++            </intent-filter>
+         </activity>
+     </application>
+ 
+diff --git a/app/src/main/java/id/uny/cyberdemy/MainActivity.kt b/app/src/main/java/id/uny/cyberdemy/MainActivity.kt
+index f7479f5..7eddedb 100644
+--- a/app/src/main/java/id/uny/cyberdemy/MainActivity.kt
++++ b/app/src/main/java/id/uny/cyberdemy/MainActivity.kt
+@@ -16,6 +16,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+ 
+ 
+ class MainActivity : ComponentActivity() {
++    private var link by mutableStateOf<SharedLink?>(null)
+     private var pushTarget by mutableStateOf<PushTarget?>(null)
+ 
+     override fun onCreate(savedInstanceState: Bundle?) {
+@@ -24,13 +25,22 @@ class MainActivity : ComponentActivity() {
+         enableEdgeToEdge()
+         PushChannels.create(this)
+         pushTarget = PushTarget.from(intent)
++        link = SharedLink.from(this, intent)
+ 
+         splashScreen.setOnExitAnimationListener { provider ->
+             provider.remove()
+         }
+         setContent {
+             CyberdemyTheme {
+-                CyberdemyApp(pushTarget = pushTarget, onPushHandled = ::clearPushTarget)
++                CyberdemyApp(
++                    pushTarget = pushTarget,
++                    onPushHandled = ::clearPushTarget,
++                    link = link,
++                    onLinkHandled = {
++                        link = null
++                        intent.data = null
++                    }
++                )
+             }
+         }
+     }
+@@ -38,6 +48,7 @@ class MainActivity : ComponentActivity() {
+     override fun onNewIntent(intent: Intent) {
+         super.onNewIntent(intent)
+         setIntent(intent)
++        link = SharedLink.from(this, intent)
+         pushTarget = PushTarget.from(intent)
+     }
+ 
+diff --git a/app/src/main/java/id/uny/cyberdemy/SharedLink.kt b/app/src/main/java/id/uny/cyberdemy/SharedLink.kt
+new file mode 100644
+index 0000000..a7297cc
+--- /dev/null
++++ b/app/src/main/java/id/uny/cyberdemy/SharedLink.kt
+@@ -0,0 +1,58 @@
++package id.uny.cyberdemy
++
++import android.content.ActivityNotFoundException
++import android.content.Context
++import android.content.Intent
++import android.net.Uri
++import android.widget.Toast
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.platform.LocalContext
++
++internal enum class LinkKind(val path: String, val label: String) {
++    Profile("/profil/", "Bagikan profil"),
++    Post("/forum/post/", "Bagikan postingan")
++}
++
++internal data class SharedLink(val kind: LinkKind, val id: String) {
++    companion object {
++        val validId = Regex("[A-Za-z0-9_-]{1,128}")
++
++        fun from(context: Context, intent: Intent): SharedLink? {
++            if (intent.action != Intent.ACTION_VIEW) return null
++            val uri = intent.data ?: return null
++            if (uri.scheme != "https" || uri.encodedAuthority != context.getString(R.string.cyberdemy_host)) return null
++            val path = uri.encodedPath ?: return null
++            val kind = LinkKind.entries.firstOrNull { path.startsWith(it.path) } ?: return null
++            val id = path.removePrefix(kind.path).removeSuffix("/")
++            return if (validId.matches(id)) SharedLink(kind, id) else null
++        }
++    }
++}
++
++private fun Context.website(path: String) = "https://${getString(R.string.cyberdemy_host)}$path"
++
++internal fun Context.openPolicy(path: String) {
++    try {
++        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(website(path))))
++    } catch (_: ActivityNotFoundException) {
++        Toast.makeText(this, "Buka ${website(path)} lewat browser.", Toast.LENGTH_LONG).show()
++    }
++}
++
++@Composable
++internal fun ShareLinkButton(kind: LinkKind, id: String) {
++    if (!SharedLink.validId.matches(id)) return
++    val context = LocalContext.current
++    TextButton(onClick = {
++        val share = Intent(Intent.ACTION_SEND).apply {
++            type = "text/plain"
++            putExtra(Intent.EXTRA_TEXT, context.website(kind.path + id))
++        }
++        context.startActivity(Intent.createChooser(share, kind.label))
++    }) {
++        Text("Bagikan", color = Color.White)
++    }
++}
+diff --git a/app/src/main/java/id/uny/cyberdemy/data/repository/ForumRepository.kt b/app/src/main/java/id/uny/cyberdemy/data/repository/ForumRepository.kt
+index f75e82a..598be49 100644
+--- a/app/src/main/java/id/uny/cyberdemy/data/repository/ForumRepository.kt
++++ b/app/src/main/java/id/uny/cyberdemy/data/repository/ForumRepository.kt
+@@ -1,6 +1,7 @@
+ package id.uny.cyberdemy.data.repository
+ 
+ import com.google.firebase.auth.FirebaseAuth
++import com.google.firebase.firestore.FieldPath
+ import com.google.firebase.firestore.FieldValue
+ import com.google.firebase.firestore.FirebaseFirestore
+ import com.google.firebase.firestore.Query
+@@ -46,23 +47,25 @@ class ForumRepository(
+         return name to photoUrl
+     }
+ 
+-    fun observePosts(): Flow<List<ForumPost>> = callbackFlow {
+-        val listener = postsCollection
+-            .orderBy("createdAt", Query.Direction.DESCENDING)
+-            .addSnapshotListener { snapshot, error ->
+-
+-                if (error != null) {
+-                    close(error)
+-                    return@addSnapshotListener
+-                }
++    fun observePosts(postId: String? = null): Flow<List<ForumPost>> = callbackFlow {
++        val query = if (postId == null) {
++            postsCollection.orderBy("createdAt", Query.Direction.DESCENDING)
++        } else {
++            postsCollection.whereEqualTo(FieldPath.documentId(), postId)
++        }
++        val listener = query.addSnapshotListener { snapshot, error ->
++            if (error != null) {
++                close(error)
++                return@addSnapshotListener
++            }
+ 
+-                val posts = snapshot?.documents?.mapNotNull { document ->
+-                    document.toObject(ForumPost::class.java)
+-                        ?.copy(id = document.id)
+-                } ?: emptyList()
++            val posts = snapshot?.documents?.mapNotNull { document ->
++                document.toObject(ForumPost::class.java)
++                    ?.copy(id = document.id)
++            } ?: emptyList()
+ 
+-                trySend(posts)
+-            }
++            trySend(posts)
++        }
+ 
+         awaitClose { listener.remove() }
+     }
+diff --git a/app/src/main/java/id/uny/cyberdemy/navigation/CyberdemyApp.kt b/app/src/main/java/id/uny/cyberdemy/navigation/CyberdemyApp.kt
+index bf9341d..495a177 100644
+--- a/app/src/main/java/id/uny/cyberdemy/navigation/CyberdemyApp.kt
++++ b/app/src/main/java/id/uny/cyberdemy/navigation/CyberdemyApp.kt
+@@ -1,5 +1,8 @@
+ package id.uny.cyberdemy.navigation
+ 
++import id.uny.cyberdemy.SharedLink
++import id.uny.cyberdemy.LinkKind
++import id.uny.cyberdemy.ui.components.leaderboard.PublicPlayerProfileSheet
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.navigation.compose.currentBackStackEntryAsState
+ import com.google.firebase.auth.FirebaseAuth
+@@ -33,7 +36,12 @@ import id.uny.cyberdemy.viewmodel.CurrentUserViewModel
+ import id.uny.cyberdemy.viewmodel.CurrentUserViewModelFactory
+ 
+ @Composable
+-internal fun CyberdemyApp(pushTarget: PushTarget? = null, onPushHandled: () -> Unit = {}) {
++internal fun CyberdemyApp(
++    pushTarget: PushTarget? = null,
++    onPushHandled: () -> Unit = {},
++    link: SharedLink? = null,
++    onLinkHandled: () -> Unit = {}
++) {
+     val currentUserViewModel: CurrentUserViewModel = viewModel(
+         factory = CurrentUserViewModelFactory()
+     )
+@@ -100,6 +108,18 @@ internal fun CyberdemyApp(pushTarget: PushTarget? = null, onPushHandled: () -> U
+                 }
+             )
+ 
++            if (link != null && readyUid != null && entry?.destination?.route == Graph.MAIN &&
++                FirebaseAuth.getInstance().currentUser?.uid == readyUid
++            ) {
++                when (link.kind) {
++                    LinkKind.Profile -> PublicPlayerProfileSheet(link.id, null, onLinkHandled)
++                    LinkKind.Post -> LaunchedEffect(link) {
++                        navController.navigate("shared-post/${link.id}")
++                        onLinkHandled()
++                    }
++                }
++            }
++
+             GlobalAchievementHost(
+                 uid = user?.uid,
+                 canShow = achievementAlerts
+diff --git a/app/src/main/java/id/uny/cyberdemy/navigation/RootNavGraph.kt b/app/src/main/java/id/uny/cyberdemy/navigation/RootNavGraph.kt
+index 5b38dec..5e87762 100644
+--- a/app/src/main/java/id/uny/cyberdemy/navigation/RootNavGraph.kt
++++ b/app/src/main/java/id/uny/cyberdemy/navigation/RootNavGraph.kt
+@@ -3,6 +3,9 @@ package id.uny.cyberdemy.navigation
+ import id.uny.cyberdemy.ui.components.AuthBackground
+ import id.uny.cyberdemy.ui.screens.forum.FriendListScreen
+ import id.uny.cyberdemy.ui.screens.forum.FriendListTab
++import androidx.compose.foundation.layout.safeDrawingPadding
++import id.uny.cyberdemy.ui.screens.forum.ForumScreen
++import id.uny.cyberdemy.ui.screens.forum.ForumViewModel
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.material3.CircularProgressIndicator
+@@ -226,6 +229,28 @@ fun RootNavGraph(
+             )
+         }
+ 
++        composable("shared-post/{postId}") { entry ->
++            val id = requireNotNull(entry.arguments?.getString("postId"))
++            val viewer = LocalCurrentUser.current
++            if (viewer != null && viewer.verified && !viewer.friendSurveyPending &&
++                FirebaseAuth.getInstance().currentUser?.uid == viewer.uid
++            ) {
++                val model = viewModel<ForumViewModel>(key = "shared-${viewer.uid}-$id") {
++                    ForumViewModel(linkedPostId = id)
++                }
++                Box(Modifier.fillMaxSize()) {
++                    AuthBackground()
++                    ForumScreen(
++                        modifier = Modifier.safeDrawingPadding(),
++                        forumViewModel = model,
++                        onCloseLink = { navController.popBackStack() }
++                    )
++                }
++            } else if (!isUserLoading) {
++                LaunchedEffect(Unit) { navController.popBackStack() }
++            }
++        }
++
+         composable(Graph.MAIN) {
+             val user = LocalCurrentUser.current
+             when {
+diff --git a/app/src/main/java/id/uny/cyberdemy/ui/screens/forum/ForumPostDetailScreen.kt b/app/src/main/java/id/uny/cyberdemy/ui/screens/forum/ForumPostDetailScreen.kt
+index fb5da90..78e5bcc 100644
+--- a/app/src/main/java/id/uny/cyberdemy/ui/screens/forum/ForumPostDetailScreen.kt
++++ b/app/src/main/java/id/uny/cyberdemy/ui/screens/forum/ForumPostDetailScreen.kt
+@@ -1,5 +1,7 @@
+ package id.uny.cyberdemy.ui.screens.forum
+ 
++import id.uny.cyberdemy.LinkKind
++import id.uny.cyberdemy.ShareLinkButton
+ import androidx.compose.animation.AnimatedVisibilityScope
+ import androidx.compose.animation.ExperimentalSharedTransitionApi
+ import androidx.compose.animation.SharedTransitionScope
+@@ -103,10 +105,12 @@ fun ForumPostDetailScreen(
+ 
+             Text(
+                 text = "Detail Postingan",
++                modifier = Modifier.weight(1f),
+                 style = MaterialTheme.typography.titleLarge,
+                 fontWeight = FontWeight.Bold,
+                 color = Color.White
+             )
++            ShareLinkButton(LinkKind.Post, post.id)
+         }
+ 
+         if (error != null) {
+diff --git a/app/src/main/java/id/uny/cyberdemy/ui/screens/forum/ForumScreen.kt b/app/src/main/java/id/uny/cyberdemy/ui/screens/forum/ForumScreen.kt
+index d816227..14366b7 100644
+--- a/app/src/main/java/id/uny/cyberdemy/ui/screens/forum/ForumScreen.kt
++++ b/app/src/main/java/id/uny/cyberdemy/ui/screens/forum/ForumScreen.kt
+@@ -66,6 +66,7 @@ import id.uny.cyberdemy.ui.theme.LightPurple
+ fun ForumScreen(
+     modifier: Modifier = Modifier,
+     forumViewModel: ForumViewModel = viewModel(),
++    onCloseLink: (() -> Unit)? = null,
+     onOpenChat: (String?) -> Unit = {}
+ ) {
+     val posts by forumViewModel.posts.collectAsStateWithLifecycle()
+@@ -87,6 +88,20 @@ fun ForumScreen(
+         mutableStateOf(false)
+     }
+ 
++    if (onCloseLink != null && (isLoading || selectedPostId == null || posts.isEmpty())) {
++        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
++            if (isLoading) {
++                androidx.compose.material3.CircularProgressIndicator(color = LightPurple)
++            } else {
++                Column(horizontalAlignment = Alignment.CenterHorizontally) {
++                    Text("Postingan tidak tersedia atau gagal dimuat.", color = Color.White)
++                    TextButton(onClick = onCloseLink) { Text("Kembali", color = LightPurple) }
++                }
++            }
++        }
++        return
++    }
++
+     val feedListState = rememberLazyListState()
+ 
+     BackHandler(
+@@ -97,6 +112,7 @@ fun ForumScreen(
+                 showFriendList = false
+             }
+ 
++            onCloseLink != null -> onCloseLink()
+             selectedPostId != null -> {
+                 forumViewModel.closePost()
+             }
+@@ -207,9 +223,8 @@ fun ForumScreen(
+                                     isLiked = selectedPost.id in likedPostIds,
+                                     isLikeLoading = selectedPost.id in pendingLikes,
+                                     isSendingComment = isSendingComment,
+-                                    onBackClick = {
+-                                        forumViewModel.closePost()
+-                                    },
++                                    onBackClick = onCloseLink ?: forumViewModel::closePost,
++                                    bottomNavigationSpacing = if (onCloseLink == null) 90.dp else 0.dp,
+                                     onLikeClick = {
+                                         forumViewModel.toggleLike(
+                                             selectedPost.id
+diff --git a/app/src/main/java/id/uny/cyberdemy/ui/screens/forum/ForumViewModel.kt b/app/src/main/java/id/uny/cyberdemy/ui/screens/forum/ForumViewModel.kt
+index 17281ce..444b6ac 100644
+--- a/app/src/main/java/id/uny/cyberdemy/ui/screens/forum/ForumViewModel.kt
++++ b/app/src/main/java/id/uny/cyberdemy/ui/screens/forum/ForumViewModel.kt
+@@ -13,7 +13,8 @@ import kotlinx.coroutines.flow.catch
+ import kotlinx.coroutines.launch
+ 
+ class ForumViewModel(
+-    private val repository: ForumRepository = ForumRepository()
++    private val repository: ForumRepository = ForumRepository(),
++    private val linkedPostId: String? = null
+ ) : ViewModel() {
+ 
+     private val _posts = MutableStateFlow<List<ForumPost>>(emptyList())
+@@ -57,13 +58,14 @@ class ForumViewModel(
+ 
+     private fun observePosts() {
+         viewModelScope.launch {
+-            repository.observePosts()
++            repository.observePosts(linkedPostId)
+                 .catch { exception ->
+                     _error.value =
+                         exception.message ?: "Gagal memuat postingan"
+                     _isLoading.value = false
+                 }
+                 .collect { result ->
++                    if (linkedPostId != null && result.isNotEmpty()) openPost(linkedPostId)
+                     _posts.value = result
+                     _isLoading.value = false
+ 
+diff --git a/app/src/main/java/id/uny/cyberdemy/ui/screens/menu/AccountMenuScreens.kt b/app/src/main/java/id/uny/cyberdemy/ui/screens/menu/AccountMenuScreens.kt
+index 2a5ed99..8f31a17 100644
+--- a/app/src/main/java/id/uny/cyberdemy/ui/screens/menu/AccountMenuScreens.kt
++++ b/app/src/main/java/id/uny/cyberdemy/ui/screens/menu/AccountMenuScreens.kt
+@@ -1,5 +1,6 @@
+ package id.uny.cyberdemy.ui.screens.menu
+ 
++import id.uny.cyberdemy.openPolicy
+ import android.content.Intent
+ import android.net.Uri
+ import android.os.Build
+@@ -92,6 +93,14 @@ internal fun SettingsScreen(
+                 context.startActivity(intent)
+             }
+ 
++            Text("Privasi", color = LightPurple, style = MaterialTheme.typography.titleSmall)
++            SettingsAction("Kebijakan Privasi", "Pelajari penggunaan dan penyimpanan data") {
++                context.openPolicy("/privasi")
++            }
++            SettingsAction("Hapus akun", "Ajukan penghapusan akun dan data terkait") {
++                context.openPolicy("/hapus-akun")
++            }
++
+             Text("Tampilan", color = LightPurple, style = MaterialTheme.typography.titleSmall)
+             SettingsAction("Penukaran dan koleksi", "Kelola gelar, avatar, dan border", onRewards)
+             Row(
+diff --git a/app/src/main/java/id/uny/cyberdemy/ui/screens/profile/ProfileScreen.kt b/app/src/main/java/id/uny/cyberdemy/ui/screens/profile/ProfileScreen.kt
+index 901c275..d9f05bc 100644
+--- a/app/src/main/java/id/uny/cyberdemy/ui/screens/profile/ProfileScreen.kt
++++ b/app/src/main/java/id/uny/cyberdemy/ui/screens/profile/ProfileScreen.kt
+@@ -1,5 +1,7 @@
+ package id.uny.cyberdemy.ui.screens.profile
+ 
++import id.uny.cyberdemy.LinkKind
++import id.uny.cyberdemy.ShareLinkButton
+ import id.uny.cyberdemy.notifications.HintDot
+ import id.uny.cyberdemy.notifications.LocalNotificationHints
+ import androidx.compose.foundation.*
+@@ -40,6 +42,7 @@ fun ProfileScreen(viewModel: ProfileViewModel, onBack: () -> Unit, onEdit: () ->
+         } else {
+             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                 ProfileHeader(data)
++                ShareLinkButton(LinkKind.Profile, data.profile.uid)
+                 Button(onClick = onEdit, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = BrightPurple)) { Text("Edit Profile") }
+                 OutlinedButton(onClick = onCollection, modifier = Modifier.fillMaxWidth()) {
+                     HintDot(LocalNotificationHints.current.hasCollection) {
+diff --git a/app/src/main/res/values/cyberdemy_host.xml b/app/src/main/res/values/cyberdemy_host.xml
+new file mode 100644
+index 0000000..09b4647
+--- /dev/null
++++ b/app/src/main/res/values/cyberdemy_host.xml
+@@ -0,0 +1,3 @@
++<resources>
++    <string name="cyberdemy_host" translatable="false">cyberdemy-privacy.web.app</string>
++</resources>

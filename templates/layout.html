@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#2a004e">
+  <title>{{title}} · Cyberdemy</title>
+  <meta name="description" content="{{description}}">
+  <meta property="og:title" content="{{title}} · Cyberdemy">
+  <meta property="og:description" content="{{description}}">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="{{origin}}/assets/learn.png">
+  <link rel="icon" href="/assets/mark.png">
+  <link rel="stylesheet" href="/assets/style.css">
+  {{head}}
+</head>
+<body data-origin="{{origin}}">
+  <a class="skip" href="#main">Lewati navigasi</a>
+  <header>
+    <div class="wrap">
+      <a class="brand" href="/"><img src="/assets/mark.png" alt="" width="40" height="28">Cyberdemy</a>
+      <nav aria-label="Menu utama">{{nav}}</nav>
+    </div>
+  </header>
+  <main id="main" class="wrap">{{body}}</main>
+  <footer class="wrap"><span>Cyberdemy · {{developer}}</span>{{contact}}</footer>
+</body>
+</html>
