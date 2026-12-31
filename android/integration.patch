@@ -10,8 +10,8 @@ index 479afa5..43d6448 100644
 +                <action android:name="android.intent.action.VIEW" />
 +                <category android:name="android.intent.category.DEFAULT" />
 +                <category android:name="android.intent.category.BROWSABLE" />
-+                <data android:scheme="https" android:host="cyberdemy-privacy.web.app" android:pathPrefix="/profil/" />
-+                <data android:scheme="https" android:host="cyberdemy-privacy.web.app" android:pathPrefix="/forum/post/" />
++                <data android:scheme="https" android:host="cyberdemy-privacy-d8339.web.app" android:pathPrefix="/profil/" />
++                <data android:scheme="https" android:host="cyberdemy-privacy-d8339.web.app" android:pathPrefix="/forum/post/" />
 +            </intent-filter>
          </activity>
      </application>
@@ -427,5 +427,5 @@ index 0000000..09b4647
 +++ b/app/src/main/res/values/cyberdemy_host.xml
 @@ -0,0 +1,3 @@
 +<resources>
-+    <string name="cyberdemy_host" translatable="false">cyberdemy-privacy.web.app</string>
++    <string name="cyberdemy_host" translatable="false">cyberdemy-privacy-d8339.web.app</string>
 +</resources>
