@@ -82,7 +82,7 @@ const pages = [
 const staging = ".site-build";
 rmSync(staging, {recursive:true, force:true});
 mkdirSync(staging);
-for (const file of ["mark.png", "learn.png", "share.js", "style.css"]) {
+for (const file of ["brand.svg", "mark.png", "learn.png", "share.js", "style.css"]) {
   cpSync("assets/" + file, staging + "/assets/" + file);
 }
 for (const [slug,title,description,object] of pages) {
