@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "id.uny.cyberdemy",
+      "sha256_cert_fingerprints": [
+        "23:3F:E1:62:25:56:4A:A5:70:79:5F:30:DD:4D:85:12:C1:9B:BC:D2:19:82:CC:FF:84:6A:DD:4E:B9:DE:A9:E5"
+      ]
+    }
+  }
+]

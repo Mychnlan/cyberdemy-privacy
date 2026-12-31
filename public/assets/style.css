@@ -1,0 +1,81 @@
+* { box-sizing: border-box }
+:root {
+  --ink: #230e3b;
+  --soft: #594b68;
+  --line: #e6ddf0;
+  --purple: #641687;
+  font: 17px/1.65 system-ui, sans-serif;
+  color: var(--ink);
+  background: #f8f6fc;
+}
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column }
+[hidden] { display: none !important }
+a { color: var(--purple); text-underline-offset: .18em; overflow-wrap: anywhere }
+a:hover { text-decoration-thickness: 2px }
+:focus-visible { outline: 3px solid #ef8a19; outline-offset: 4px }
+.skip { position: absolute; top: -8rem; left: 1rem; padding: .6rem; background: white }
+.skip:focus { top: 1rem; z-index: 2 }
+.wrap { width: min(1100px, 91%); margin-inline: auto }
+header { background: white; border-bottom: 1px solid var(--line) }
+header .wrap, footer, nav, .brand, .cards strong, .btn, button, #actions { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap }
+header .wrap, footer, .cards strong { justify-content: space-between }
+header .wrap { padding-block: 1rem }
+.brand, nav a, .cards a, .btn { text-decoration: none; color: inherit }
+.brand { font-size: 1.35rem; font-weight: 800; letter-spacing: -.045em; gap: .45rem }
+nav { font-size: .9rem; font-weight: 600; gap: .4rem }
+nav a { padding: .55rem .9rem; border-radius: .6rem }
+nav a:hover, nav a[aria-current], button:hover { color: var(--purple); background: #f3ebfc }
+main { flex: 1; padding-block: clamp(1rem,4vw,3rem) }
+.hero {
+  display: grid; grid-template-columns: 1.25fr 1fr; align-items: center; overflow: hidden;
+  background: linear-gradient(115deg,#270342,#4c146c 64%,#683990);
+  border-radius: 1.6rem; color: white;
+}
+.hero > div { padding: clamp(1.5rem,5vw,3.8rem) 0 clamp(1.5rem,5vw,3.8rem) clamp(1.5rem,5vw,3.8rem) }
+.hero img { width: 100%; height: auto; mask-image: radial-gradient(ellipse, black 49%, transparent 73%) }
+.hero p { max-width: 44ch; color: #eee1f7 }
+.kicker { margin: 0 0 .9rem; font-weight: 750; font-size: .82rem; color: var(--purple); letter-spacing: .055em }
+.hero .kicker { color: #ffcb61 }
+h1, h2 { line-height: 1.14; letter-spacing: -.04em; text-wrap: balance; margin: 0; color: var(--ink) }
+h1 { font-size: clamp(2rem,4vw,2.85rem) }
+.hero h1 { font-size: clamp(2.3rem,5vw,3.6rem); color: white }
+h2 { font-size: 1.36rem; margin: 2.1rem 0 .65rem }
+button, .btn { cursor: pointer; display: inline-flex; border-radius: .85rem; font: inherit; font-size: .92rem; font-weight: 700; padding: .8rem 1.15rem; gap: .8rem; line-height: 1.4; flex-wrap: nowrap }
+button { border: 1px solid #d6c2ec; background: white; color: var(--purple) }
+.btn { background: var(--purple); color: white }
+.btn:hover { background: #480752 }
+.pale { background: #ffcd66; color: var(--ink); margin-top: .55rem }
+.pale:hover { background: #ffe099 }
+.cards { display: grid; grid-template-columns: repeat(2,1fr); gap: 1.2rem; margin-top: 1.2rem }
+.cards a, article { background: white; border: 1px solid var(--line); border-radius: 1.35rem; box-shadow: 0 8px 28px #29034905 }
+.cards a { padding: 1.7rem }
+.cards strong { font-size: 1.25rem; letter-spacing: -.025em }
+.cards span { color: var(--purple) }
+.cards p, .notice p { margin: .5rem 0 0; color: var(--soft) }
+.cards a:hover { border-color: #9954c8 }
+article { max-width: 830px; margin: auto; padding: clamp(1.3rem,5vw,3.6rem); color: #483951; overflow-wrap: anywhere }
+article strong { color: var(--ink) }
+article :last-child { margin-bottom: 0 }
+.intro { font-size: 1.08rem }
+ol, ul { padding-left: 1.3rem }
+li { margin-bottom: .8rem; padding-left: .25rem }
+li::marker { font-weight: bold; color: var(--purple) }
+.notice { background: #f7f1ff; border-radius: 1rem; padding: 1.1rem }
+.notice p, footer { font-size: .9rem }
+footer { color: var(--soft); font-size: .85rem; padding: 1.4rem 0; border-top: 1px solid var(--line) }
+.share { margin-block: 3vh }
+#actions { margin-block: 1.5rem }
+#status { color: var(--purple); font-weight: 600 }
+input { width: 100%; font: inherit; padding: .6rem }
+@media (max-width: 720px) {
+  :root { font-size: 16px }
+  .hero, .cards { grid-template-columns: 1fr }
+  .hero > div { padding: 1.7rem 1.4rem 0 }
+  .hero img { width: min(85%,290px); justify-self: center }
+  nav { gap: .15rem; font-size: .85rem }
+  nav a { padding: .65rem .55rem }
+  header .wrap { gap: .5rem; padding-bottom: .5rem }
+  .cards a { padding: 1.3rem }
+  .cards strong { font-size: 1.14rem }
+  .btn { padding: .8rem .9rem }
+}
